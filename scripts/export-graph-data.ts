@@ -5,6 +5,7 @@ import matter from 'gray-matter';
 const GARDEN_PATH = '/Users/jackfan/Documents/obby/Garden';
 const GRAPH_CONFIG_PATH = join(GARDEN_PATH, '.obsidian/graph.json');
 const OUTPUT_PATH = join(process.cwd(), 'data', 'graph-data.json');
+const NOTES_OUTPUT_PATH = join(process.cwd(), 'data', 'graph-notes.json');
 
 interface GraphConfig {
   colorGroups: Array<{
@@ -182,18 +183,20 @@ async function exportGraphData() {
     // Default color for nodes without matching tags
     const defaultColor = '#888888';
     
-    // Build nodes map
+    // Build nodes and notes maps
     const nodesMap = new Map<string, GraphNode>();
-    
+    const notesMap: Record<string, { title: string; tags: string[]; content: string }> = {};
+
     for (const filePath of allFiles) {
       try {
         const fileContent = await fs.readFile(filePath, 'utf-8');
         const { data, content } = matter(fileContent);
-        
+
         const nodeId = getNodeId(filePath, GARDEN_PATH);
         const label = getLabel(filePath);
         const tags: string[] = Array.isArray(data.tags) ? data.tags : [];
-        
+        const nodePath = normalizeFilePath(filePath, GARDEN_PATH);
+
         // Find first matching tag color, or use default
         let color = defaultColor;
         for (const tag of tags) {
@@ -203,14 +206,20 @@ async function exportGraphData() {
             break;
           }
         }
-        
+
         nodesMap.set(nodeId, {
           id: nodeId,
           label,
           tags,
           color,
-          path: normalizeFilePath(filePath, GARDEN_PATH),
+          path: nodePath,
         });
+
+        notesMap[nodePath] = {
+          title: label,
+          tags: tags.map((t) => String(t).toLowerCase()),
+          content,
+        };
       } catch (error) {
         console.error(`Error processing file ${filePath}:`, error);
       }
@@ -279,10 +288,12 @@ async function exportGraphData() {
       await fs.mkdir(dataDir, { recursive: true });
     }
     
-    // Write to JSON file
+    // Write to JSON files
     await fs.writeFile(OUTPUT_PATH, JSON.stringify(graphData, null, 2), 'utf-8');
-    
+    await fs.writeFile(NOTES_OUTPUT_PATH, JSON.stringify(notesMap), 'utf-8');
+
     console.log(`✅ Graph data exported successfully to ${OUTPUT_PATH}`);
+    console.log(`✅ Graph notes exported successfully to ${NOTES_OUTPUT_PATH}`);
     console.log(`   - Nodes: ${graphData.nodes.length}`);
     console.log(`   - Links: ${graphData.links.length}`);
     console.log(`   - Legend entries: ${graphData.legend.length}`);
