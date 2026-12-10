@@ -64,14 +64,17 @@ const RIPPLE_WIDTH = 4;
 
 // ─── Helpers ─────────────────────────────────────────────────────────
 
-// Wash color toward white — produces soft pastel tints with just a whisper of hue
-function toPastel(hex: string, colorAmount = 0.3): string {
+// Soften color slightly toward ink (#e8eaee) while keeping subtle hue distinct from white stars
+function toGardenTint(hex: string, colorAmount = 0.8): string {
   const r = parseInt(hex.slice(1, 3), 16) / 255;
   const g = parseInt(hex.slice(3, 5), 16) / 255;
   const b = parseInt(hex.slice(5, 7), 16) / 255;
-  const nr = r * colorAmount + 1.0 * (1 - colorAmount);
-  const ng = g * colorAmount + 1.0 * (1 - colorAmount);
-  const nb = b * colorAmount + 1.0 * (1 - colorAmount);
+  const inkR = 232 / 255;
+  const inkG = 234 / 255;
+  const inkB = 238 / 255;
+  const nr = r * colorAmount + inkR * (1 - colorAmount);
+  const ng = g * colorAmount + inkG * (1 - colorAmount);
+  const nb = b * colorAmount + inkB * (1 - colorAmount);
   return `#${Math.round(nr * 255)
     .toString(16)
     .padStart(2, '0')}${Math.round(ng * 255)
@@ -213,15 +216,16 @@ function computeLayout(data: GraphData): LayoutResult {
   const positionedNodes = nodes.map((node, i) => {
     const conn = connectionCounts[i];
     const isMe = node.id === ME_NODE_ID;
+    const isUntagged = node.color.toLowerCase() === '#888888';
     return {
       ...node,
       x: pos[i].x,
       y: pos[i].y,
       z: pos[i].z,
       connections: conn,
-      radius: isMe ? 0.8 : 0.2 + Math.sqrt(conn) * 0.22,
-      displayColor: toPastel(node.color),
-      emissiveIntensity: isMe ? 1.0 : 0.6 + conn * 0.025,
+      radius: isMe ? 0.85 : 0.22 + Math.sqrt(conn) * 0.22,
+      displayColor: isUntagged ? '#868c97' : toGardenTint(node.color),
+      emissiveIntensity: isMe ? 1.1 : isUntagged ? 0.35 + conn * 0.015 : 0.65 + conn * 0.025,
       phaseOffset: Math.random() * Math.PI * 2,
       isMe,
     };
@@ -323,15 +327,15 @@ function ConnectionThreads({
     <group>
       <lineSegments ref={baseRef}>
         <bufferGeometry />
-        <lineBasicMaterial color="#ffffff" transparent opacity={0.025} />
+        <lineBasicMaterial color="#868c97" transparent opacity={0.1} />
       </lineSegments>
 
       <lineSegments ref={hoverRef}>
         <bufferGeometry />
         <lineBasicMaterial
-          color="#ffffff"
+          color="#93c5fd"
           transparent
-          opacity={0.08}
+          opacity={0.42}
           toneMapped={false}
         />
       </lineSegments>
@@ -344,17 +348,21 @@ function ConnectionThreads({
 function NodeSphere({
   node,
   isHovered,
+  isSelected,
   isNeighborOfHovered,
   ripplesRef,
   onHover,
   onUnhover,
+  onSelect,
 }: {
   node: PositionedNode;
   isHovered: boolean;
+  isSelected: boolean;
   isNeighborOfHovered: boolean;
   ripplesRef: React.RefObject<Ripple[]>;
   onHover: () => void;
   onUnhover: () => void;
+  onSelect: () => void;
 }) {
   const groupRef = useRef<THREE.Group>(null);
   const materialRef = useRef<THREE.MeshStandardMaterial>(null);
@@ -401,7 +409,7 @@ function NodeSphere({
 
     // 5. Emissive intensity
     let intensity = node.emissiveIntensity;
-    if (isHovered) intensity *= 1.6;
+    if (isHovered || isSelected) intensity *= 1.65;
     else if (isNeighborOfHovered) intensity += 0.25;
     intensity += rippleGlow + proximityGlow;
     materialRef.current.emissiveIntensity = intensity;
@@ -409,17 +417,18 @@ function NodeSphere({
     // 6. Scale
     if (node.isMe) {
       const pulse = 1 + Math.sin(t * 0.8) * 0.08;
-      groupRef.current.scale.setScalar(isHovered ? 1.15 : pulse);
+      groupRef.current.scale.setScalar(isHovered || isSelected ? 1.18 : pulse);
     } else {
-      groupRef.current.scale.setScalar(isHovered ? 1.1 : 1);
+      groupRef.current.scale.setScalar(isHovered || isSelected ? 1.18 : 1);
     }
 
     // 7. Opacity
-    materialRef.current.opacity = isHovered
-      ? 0.9
-      : isNeighborOfHovered
-        ? 0.7
-        : 0.6;
+    materialRef.current.opacity =
+      isHovered || isSelected
+        ? 0.95
+        : isNeighborOfHovered
+          ? 0.85
+          : 0.78;
   });
 
   return (
@@ -434,6 +443,11 @@ function NodeSphere({
           document.body.style.cursor = 'auto';
           onUnhover();
         }}
+        onClick={(e) => {
+          if (e.delta > 5) return;
+          e.stopPropagation();
+          onSelect();
+        }}
       >
         <sphereGeometry args={[node.radius, 24, 24]} />
         <meshStandardMaterial
@@ -442,7 +456,7 @@ function NodeSphere({
           emissive={node.displayColor}
           emissiveIntensity={node.emissiveIntensity}
           transparent
-          opacity={0.6}
+          opacity={0.78}
           toneMapped={false}
         />
       </mesh>
@@ -454,16 +468,16 @@ function NodeSphere({
         >
           <div
             style={{
-              background: 'rgba(0, 0, 0, 0.5)',
+              background: 'rgba(21, 23, 27, 0.85)',
               backdropFilter: 'blur(12px)',
-              border: '1px solid rgba(255, 255, 255, 0.06)',
+              border: '1px solid rgba(59, 64, 73, 0.7)',
               borderRadius: '8px',
               padding: '8px 14px',
-              color: 'rgba(255, 255, 255, 0.85)',
+              color: 'rgb(232, 234, 238)',
               fontSize: '11px',
               fontFamily: 'system-ui, -apple-system, sans-serif',
-              fontWeight: 300,
-              letterSpacing: '0.3px',
+              fontWeight: 400,
+              letterSpacing: '0.2px',
               whiteSpace: 'nowrap',
               textAlign: 'center',
             }}
@@ -472,14 +486,14 @@ function NodeSphere({
             {node.tags.length > 0 && (
               <div
                 style={{
-                  color: 'rgba(255, 255, 255, 0.3)',
+                  color: 'rgb(134, 140, 151)',
                   fontSize: '9px',
-                  textTransform: 'uppercase',
-                  letterSpacing: '1px',
+                  textTransform: 'lowercase',
+                  letterSpacing: '0.5px',
                   marginTop: '3px',
                 }}
               >
-                {node.tags.join(' \u00b7 ')}
+                {node.tags.map((t) => t.toLowerCase()).join(' · ')}
               </div>
             )}
           </div>
@@ -493,9 +507,13 @@ function NodeSphere({
 
 function ManifoldScene({
   data,
+  selectedNodeId,
+  onSelectNode,
   onLegendData,
 }: {
   data: GraphData;
+  selectedNodeId: string | null;
+  onSelectNode: (node: GraphNode) => void;
   onLegendData?: (legend: Array<{ tag: string; color: string }>) => void;
 }) {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -503,20 +521,21 @@ function ManifoldScene({
   const prevHoveredRef = useRef<string | null>(null);
 
   const layout = useMemo(() => computeLayout(data), [data]);
+  const activeId = hoveredId ?? selectedNodeId;
 
   const neighborIds = useMemo(() => {
-    if (!hoveredId) return new Set<string>();
+    if (!activeId) return new Set<string>();
     const ids = new Set<string>();
-    const linkIndices = layout.linksPerNode.get(hoveredId) || [];
+    const linkIndices = layout.linksPerNode.get(activeId) || [];
     for (const li of linkIndices) {
       const { si, ti } = layout.resolvedLinks[li];
       const sid = layout.nodes[si].id;
       const tid = layout.nodes[ti].id;
-      if (sid === hoveredId) ids.add(tid);
+      if (sid === activeId) ids.add(tid);
       else ids.add(sid);
     }
     return ids;
-  }, [hoveredId, layout]);
+  }, [activeId, layout]);
 
   useEffect(() => {
     if (hoveredId && hoveredId !== prevHoveredRef.current) {
@@ -549,24 +568,24 @@ function ManifoldScene({
 
   return (
     <>
-      <ambientLight intensity={0.03} />
-      <pointLight position={[0, 0, 0]} intensity={0.15} color="#ffffff" />
+      <ambientLight intensity={0.08} />
+      <pointLight position={[0, 0, 0]} intensity={0.2} color="#e8eaee" />
 
       <Stars
-        radius={300}
-        depth={100}
-        count={1500}
-        factor={1.2}
+        radius={320}
+        depth={120}
+        count={700}
+        factor={0.45}
         saturation={0}
-        fade
-        speed={0.2}
+        fade={false}
+        speed={0}
       />
 
       <ConnectionThreads
         nodes={layout.nodes}
         resolvedLinks={layout.resolvedLinks}
         linksPerNode={layout.linksPerNode}
-        hoveredId={hoveredId}
+        hoveredId={activeId}
       />
 
       {layout.nodes.map((node) => (
@@ -574,17 +593,19 @@ function ManifoldScene({
           key={node.id}
           node={node}
           isHovered={hoveredId === node.id}
+          isSelected={selectedNodeId === node.id}
           isNeighborOfHovered={neighborIds.has(node.id)}
           ripplesRef={ripplesRef}
           onHover={() => setHoveredId(node.id)}
           onUnhover={() => setHoveredId(null)}
+          onSelect={() => onSelectNode(node)}
         />
       ))}
 
       <OrbitControls
         makeDefault
         autoRotate
-        autoRotateSpeed={0.2}
+        autoRotateSpeed={0.18}
         enableDamping
         dampingFactor={0.05}
         minDistance={10}
@@ -594,9 +615,9 @@ function ManifoldScene({
 
       <EffectComposer>
         <Bloom
-          luminanceThreshold={0.1}
-          luminanceSmoothing={0.95}
-          intensity={1.2}
+          luminanceThreshold={0.35}
+          luminanceSmoothing={0.9}
+          intensity={0.75}
           mipmapBlur
         />
       </EffectComposer>
@@ -607,10 +628,18 @@ function ManifoldScene({
 // ─── Main Export ─────────────────────────────────────────────────────
 
 interface ManifoldGraphProps {
+  selectedNodeId?: string | null;
+  onSelectNode?: (node: GraphNode) => void;
+  onGraphData?: (data: GraphData) => void;
   onLegendData?: (legend: Array<{ tag: string; color: string }>) => void;
 }
 
-export function ManifoldGraph({ onLegendData }: ManifoldGraphProps) {
+export function ManifoldGraph({
+  selectedNodeId = null,
+  onSelectNode,
+  onGraphData,
+  onLegendData,
+}: ManifoldGraphProps) {
   const [data, setData] = useState<GraphData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -628,6 +657,7 @@ export function ManifoldGraph({ onLegendData }: ManifoldGraphProps) {
         if (!response.ok) throw new Error('Failed to fetch graph data');
         const graphData: GraphData = await response.json();
         setData(graphData);
+        onGraphData?.(graphData);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Unknown error');
       } finally {
@@ -635,7 +665,7 @@ export function ManifoldGraph({ onLegendData }: ManifoldGraphProps) {
       }
     }
     fetchData();
-  }, []);
+  }, [onGraphData]);
 
   useEffect(() => {
     if (mounted && data) {
@@ -646,8 +676,8 @@ export function ManifoldGraph({ onLegendData }: ManifoldGraphProps) {
 
   if (!mounted || loading) {
     return (
-      <div className="flex h-screen w-full items-center justify-center bg-black">
-        <div className="text-sm font-light tracking-widest text-white/30">
+      <div className="flex h-screen w-full items-center justify-center bg-surface">
+        <div className="text-sm font-light tracking-widest text-ink-muted">
           loading
         </div>
       </div>
@@ -656,7 +686,7 @@ export function ManifoldGraph({ onLegendData }: ManifoldGraphProps) {
 
   if (error) {
     return (
-      <div className="flex h-screen w-full items-center justify-center bg-black">
+      <div className="flex h-screen w-full items-center justify-center bg-surface">
         <div className="text-sm text-red-400/60">{error}</div>
       </div>
     );
@@ -664,23 +694,28 @@ export function ManifoldGraph({ onLegendData }: ManifoldGraphProps) {
 
   if (!data) {
     return (
-      <div className="flex h-screen w-full items-center justify-center bg-black">
-        <div className="text-sm text-white/30">no data</div>
+      <div className="flex h-screen w-full items-center justify-center bg-surface">
+        <div className="text-sm text-ink-muted">no data</div>
       </div>
     );
   }
 
   return (
     <div
-      className="h-screen w-full bg-black transition-opacity duration-[1500ms]"
+      className="h-screen w-full bg-surface transition-opacity duration-[1500ms]"
       style={{ opacity: sceneReady ? 1 : 0 }}
     >
       <Canvas
         camera={{ position: [0, 15, 65], fov: 60, near: 0.1, far: 1000 }}
         gl={{ antialias: true }}
       >
-        <color attach="background" args={['#000000']} />
-        <ManifoldScene data={data} onLegendData={onLegendData} />
+        <color attach="background" args={['#15171b']} />
+        <ManifoldScene
+          data={data}
+          selectedNodeId={selectedNodeId}
+          onSelectNode={(node) => onSelectNode?.(node)}
+          onLegendData={onLegendData}
+        />
       </Canvas>
     </div>
   );

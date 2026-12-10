@@ -46,25 +46,44 @@ function extractTagFromQuery(query: string): string | null {
   return match ? match[1] : null;
 }
 
+// Subtle night-garden palette aligned with the site's theme
+const GARDEN_TAG_COLORS: Record<string, string> = {
+  me: '#93c5fd',        // accent-strong (soft sky blue)
+  thought: '#60a5fa',   // accent (blue)
+  insight: '#a78bfa',   // soft violet
+  behaviour: '#6ee7b7', // soft sage/mint
+  resource: '#fbbf24',  // warm amber
+  action: '#f87171',    // ember (coral red)
+  means: '#38bdf8',     // cyan-blue
+  ends: '#f472b6',      // soft rose
+  ongoing: '#34d399',   // emerald
+  todo: '#fb923c',      // soft orange
+};
+
 // Parse graph.json and create tag-to-color mapping
 async function getTagColorMap(): Promise<Map<string, string>> {
+  const tagColorMap = new Map<string, string>();
   try {
     const configContent = await fs.readFile(GRAPH_CONFIG_PATH, 'utf-8');
     const config: GraphConfig = JSON.parse(configContent);
-    const tagColorMap = new Map<string, string>();
-    
+
     for (const group of config.colorGroups) {
       const tag = extractTagFromQuery(group.query);
       if (tag) {
         tagColorMap.set(tag.toLowerCase(), rgbToHex(group.color.rgb));
       }
     }
-    
-    return tagColorMap;
   } catch (error) {
     console.error('Error reading graph.json:', error);
-    return new Map();
   }
+
+  if (tagColorMap.size === 0) {
+    for (const [tag, color] of Object.entries(GARDEN_TAG_COLORS)) {
+      tagColorMap.set(tag, color);
+    }
+  }
+
+  return tagColorMap;
 }
 
 // Normalize file path to match link format (remove .md extension, handle subdirectories)

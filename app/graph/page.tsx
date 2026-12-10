@@ -1,18 +1,28 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Map } from 'lucide-react';
 import { BackLink } from '@/components/ui/BackLink';
 import { ManifoldGraph } from '@/components/graph/ManifoldGraph';
+import {
+  NoteReaderPanel,
+  type ReaderGraphLink,
+  type ReaderGraphNode,
+} from '@/components/graph/NoteReaderPanel';
 
 export default function GraphPage() {
   const [isVisible, setIsVisible] = useState(false);
   const [legendData, setLegendData] = useState<
     Array<{ tag: string; color: string }>
   >([]);
+  const [graphData, setGraphData] = useState<{
+    nodes: ReaderGraphNode[];
+    links: ReaderGraphLink[];
+  } | null>(null);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [transitioned, setTransitioned] = useState(false);
 
-  // Smooth white-to-black page transition
+  // Smooth surface-to-scene transition
   useEffect(() => {
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
@@ -23,63 +33,93 @@ export default function GraphPage() {
 
   // Delay UI chrome until scene has settled
   useEffect(() => {
-    const timer = setTimeout(() => setIsVisible(true), 3000);
+    const timer = setTimeout(() => setIsVisible(true), 1200);
     return () => clearTimeout(timer);
   }, []);
 
+  const handleGraphData = useCallback(
+    (data: { nodes: ReaderGraphNode[]; links: ReaderGraphLink[] }) => {
+      setGraphData(data);
+    },
+    []
+  );
+
+  const handleSelectNode = useCallback((node: ReaderGraphNode) => {
+    setSelectedNodeId(node.id);
+  }, []);
+
+  const selectedNode = useMemo(() => {
+    if (!selectedNodeId || !graphData) return null;
+    return graphData.nodes.find((n) => n.id === selectedNodeId) ?? null;
+  }, [selectedNodeId, graphData]);
+
   return (
-    <div className="relative h-screen w-full bg-black">
-      {/* Transition overlay — fades from the site surface (matching main page) to transparent */}
+    <div className="relative h-screen w-full bg-surface">
+      {/* Transition overlay — fades from the site surface to transparent */}
       <div
         className="pointer-events-none fixed inset-0 z-[100] bg-surface transition-opacity duration-[1200ms] ease-in-out"
         style={{ opacity: transitioned ? 0 : 1 }}
       />
 
-      <ManifoldGraph onLegendData={setLegendData} />
+      <ManifoldGraph
+        selectedNodeId={selectedNodeId}
+        onSelectNode={handleSelectNode}
+        onGraphData={handleGraphData}
+        onLegendData={setLegendData}
+      />
 
       {/* Back to home */}
-      <div className={`transition-opacity duration-500 ${isVisible ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
+      <div
+        className={`transition-opacity duration-500 ${
+          isVisible ? 'opacity-100' : 'pointer-events-none opacity-0'
+        }`}
+      >
         <BackLink />
       </div>
 
-      {/* Legend */}
+      {/* Legend — bottom-left so it never collides with the right-side reader */}
       {legendData.length > 0 && (
         <div
-          className={`absolute bottom-4 right-4 z-50 rounded-xl p-4 backdrop-blur-md transition-all duration-500 ${
+          className={`fixed bottom-4 left-4 z-30 rounded-xl border border-line bg-surface-raised/80 p-4 backdrop-blur-md transition-all duration-500 sm:left-6 ${
             isVisible
               ? 'translate-y-0 opacity-100'
-              : 'translate-y-2 opacity-0 pointer-events-none'
+              : 'pointer-events-none translate-y-2 opacity-0'
           }`}
-          style={{
-            background: 'rgba(255, 255, 255, 0.03)',
-            border: '1px solid rgba(255, 255, 255, 0.06)',
-            maxWidth: '220px',
-          }}
+          style={{ maxWidth: '220px' }}
         >
           <div className="mb-3 flex items-center gap-2">
-            <Map className="h-3.5 w-3.5 text-white/30" />
-            <h3 className="text-[10px] font-light uppercase tracking-widest text-white/30">
-              Legend
-            </h3>
+            <Map className="h-3.5 w-3.5 text-ink-muted" />
+            <h3 className="text-label text-[10px]">Legend</h3>
           </div>
           <div className="space-y-2">
             {legendData.map((item) => (
               <div
                 key={item.tag}
-                className="flex items-center gap-3 text-[11px] font-light text-white/50"
+                className="flex items-center gap-3 text-[11px] font-light text-ink-body"
               >
                 <div
                   className="h-2 w-2 shrink-0 rounded-full"
                   style={{
                     backgroundColor: item.color,
-                    boxShadow: `0 0 6px ${item.color}40`,
+                    boxShadow: `0 0 6px ${item.color}60`,
                   }}
                 />
-                <span className="capitalize tracking-wide">{item.tag}</span>
+                <span className="lowercase tracking-wide">{item.tag}</span>
               </div>
             ))}
           </div>
         </div>
+      )}
+
+      {/* Side Reader Panel */}
+      {selectedNode && graphData && (
+        <NoteReaderPanel
+          node={selectedNode}
+          allNodes={graphData.nodes}
+          allLinks={graphData.links}
+          onClose={() => setSelectedNodeId(null)}
+          onSelectNode={(id) => setSelectedNodeId(id)}
+        />
       )}
     </div>
   );
