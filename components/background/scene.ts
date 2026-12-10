@@ -329,15 +329,20 @@ export const renderDynamic = (t: number, L: Layer, put: Put) => {
   const lv = 0.38 + 0.1 * Math.sin(t * 6.3) + 0.06 * Math.sin(t * 17.1);
   for (const k of L.lantern) put(k % cols, Math.floor(k / cols), shade(lv), lv);
   if (L.scene !== 'home') return;
-  const p = (t % 19) / 19; // shooting star; 1 in 20 is a big red one
-  if (p < 0.07) {
-    const n = Math.floor(t / 19), sx = (0.1 + 0.6 * hash(n, 1)) * cols, sy = (0.05 + 0.2 * hash(n, 2)) * L.g.rows;
-    const dx = hash(n, 3) < 0.5 ? 1 : -1, u = p / 0.07, red = hash(n, 4) < 0.05;
-    const len = red ? 28 : 14, color = red ? 'ember' : undefined;
+  const p = (t % 19) / 19; // shooting star; ~1 in 7 is a big red one
+  const n = Math.floor(t / 19), red = hash(n, 4) < 0.15;
+  const dur = red ? 0.11 : 0.07;
+  if (p < dur) {
+    const sx = (0.1 + 0.6 * hash(n, 1)) * cols, sy = (0.05 + 0.2 * hash(n, 2)) * L.g.rows;
+    const dx = hash(n, 3) < 0.5 ? 1 : -1, u = p / dur;
+    const len = red ? 45 : 14, color = red ? 'ember' : undefined;
     for (let k = 0; k < len; k++)
-      for (const dy of red ? [0, 1] : [0]) {
+      for (const dy of red ? [-1, 0, 1] : [0]) {
         const x = Math.round(sx + dx * (u * 90 - k * 2.2)), y = Math.round(sy + (u * 30 - k * 0.75)) + dy;
-        if (x >= 0 && x < cols && y >= 0 && L.m[y * cols + x] === SKY) put(x, y, k < 2 ? (red ? '█' : '*') : red ? '*' : '-', 1 - k / len, color);
+        if (x >= 0 && x < cols && y >= 0 && L.m[y * cols + x] === SKY) {
+          const ch = red ? (k < 4 ? '█' : k < 14 ? '▓' : '*') : (k < 2 ? '*' : '-');
+          put(x, y, ch, red ? Math.max(0.45, 1 - k / len) : 1 - k / len, color);
+        }
       }
   }
   crane(t, L, put);

@@ -1,19 +1,29 @@
 import type { WorkItem } from '@/data/work-items';
 import { SmartLink } from '@/components/ui/SmartLink';
+import { Dot } from '@/components/ui/Dot';
 
 function TimelineRow({ item }: { item: WorkItem }) {
   return (
-    <li className="grid grid-cols-[9rem_1fr] items-baseline gap-6 text-sm leading-relaxed">
-      <time className="text-meta text-right">{item.date}</time>
-      <p className="min-w-0 text-ink">
-        {item.link ? (
-          <SmartLink href={item.link} icon>
-            {item.title}
-          </SmartLink>
-        ) : (
-          item.title
+    <li className="text-sm leading-relaxed">
+      <p className="text-ink">{item.title}</p>
+      <div className="text-meta mt-1.5 flex flex-wrap items-center gap-2.5 text-xs">
+        <time>{item.date}</time>
+        {item.links && item.links.length > 0 && (
+          <>
+            <Dot />
+            {item.links.map((link) => (
+              <SmartLink
+                key={link.href}
+                href={link.href}
+                icon
+                className="link text-ink-muted hover:text-ink"
+              >
+                {link.label}
+              </SmartLink>
+            ))}
+          </>
         )}
-      </p>
+      </div>
     </li>
   );
 }
